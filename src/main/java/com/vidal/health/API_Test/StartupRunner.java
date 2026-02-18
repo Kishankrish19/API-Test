@@ -19,8 +19,8 @@ public class StartupRunner implements CommandLineRunner {
         String url = "https://bfhldevapigw.healthrx.co.in/hiring/generateWebhook/JAVA";
 
         Map<String, String> requestBody = Map.of(
-                "name", "Kishan",
-                "regNo", "REG12347",
+                "name", "Kishan H M",
+                "regNo", "4VM21EC040",
                 "email", "kishankrish7892@gmail.com"
         );
 
@@ -35,30 +35,33 @@ public class StartupRunner implements CommandLineRunner {
 
         String sqlSolution = """
             SELECT
-                d.DEPARTMENT_NAME,
-                calc.TOTAL_SALARY AS SALARY,
-                e.FIRST_NAME || ' ' || e.LAST_NAME AS EMPLOYEE_NAME,
-                TRUNC(MONTHS_BETWEEN(SYSDATE, e.DOB)/12) AS AGE
+                dt.DEPARTMENT_NAME,
+                ROUND(dt.AVG_AGE, 2) AS AVERAGE_AGE,
+                LISTAGG(dt.FIRST_NAME || ' ' || dt.LAST_NAME, ', ') 
+                    WITHIN GROUP (ORDER BY dt.FIRST_NAME, dt.LAST_NAME) AS EMPLOYEE_LIST
             FROM (
                 SELECT
-                    p.EMP_ID,
-                    SUM(p.AMOUNT) AS TOTAL_SALARY,
-                    RANK() OVER (PARTITION BY e.DEPARTMENT ORDER BY SUM(p.AMOUNT) DESC) as RN
+                    d.DEPARTMENT_ID,
+                    d.DEPARTMENT_NAME,
+                    e.FIRST_NAME,
+                    e.LAST_NAME,
+                    AVG(TRUNC(MONTHS_BETWEEN(SYSDATE, e.DOB)/12)) 
+                        OVER (PARTITION BY d.DEPARTMENT_ID) AS AVG_AGE,
+                    ROW_NUMBER() 
+                        OVER (PARTITION BY d.DEPARTMENT_ID ORDER BY e.FIRST_NAME, e.LAST_NAME) AS RN
                 FROM
-                    PAYMENTS p
+                    EMPLOYEE e
                 JOIN
-                    EMPLOYEE e ON p.EMP_ID = e.EMP_ID
+                    DEPARTMENT d ON e.DEPARTMENT = d.DEPARTMENT_ID
                 WHERE
-                    EXTRACT(DAY FROM p.PAYMENT_TIME) <> 1
-                GROUP BY
-                    p.EMP_ID, e.DEPARTMENT
-            ) calc
-            JOIN
-                EMPLOYEE e ON calc.EMP_ID = e.EMP_ID
-            JOIN
-                DEPARTMENT d ON e.DEPARTMENT = d.DEPARTMENT_ID
+                    e.EMP_ID IN (SELECT DISTINCT EMP_ID FROM PAYMENTS WHERE AMOUNT > 70000)
+            ) dt
             WHERE
-                calc.RN = 1
+                dt.RN <= 10
+            GROUP BY
+                dt.DEPARTMENT_ID, dt.DEPARTMENT_NAME, dt.AVG_AGE
+            ORDER BY
+                dt.DEPARTMENT_ID DESC
             """;
 
         HttpHeaders headers = new HttpHeaders();
